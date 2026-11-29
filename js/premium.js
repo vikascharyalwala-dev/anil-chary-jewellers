@@ -30,7 +30,7 @@ if (slides.length && dots) {
     count.innerHTML = `<b>${pad(i + 1)}</b> / ${pad(slides.length)}`;
   };
   new MutationObserver(sync).observe(dots, { subtree: true, attributes: true, attributeFilter: ["aria-current"] });
-  requestAnimationFrame(sync);
+  sync(); requestAnimationFrame(sync);
   hero.addEventListener("mouseenter", () => hero.classList.add("paused"));
   hero.addEventListener("mouseleave", () => hero.classList.remove("paused"));
 }
