@@ -46,6 +46,9 @@ Product lists are at the top of `js/main.js`:
 - `PREM` — Premium Edit (photos in `images/premium/premium01.jpg` …)
 - `LOOKS` — "Wear it your way" lookbook (photos in `images/models/`)
 
+**After replacing a photo with the same file name**, change `IMG_V` near the top of `js/main.js`
+(e.g. to today's date) so visitors' browsers load the new photo instead of an old saved copy.
+
 Weights are typical examples; prices shown are metal value at the live rate (making charges and GST extra).
 
 ## Run locally
