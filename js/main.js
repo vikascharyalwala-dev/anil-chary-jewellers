@@ -13,6 +13,7 @@ const LIVE_URL={au:"https://api.gold-api.com/price/XAU/INR",ag:"https://api.gold
 const RATES_URL="data/rates.json";
 const REFRESH_MS=120000;  /* 2 minutes */
 const WA="919393180059";
+const IMG_V="20261130";  /* change this after replacing photos so browsers load the new ones */
 /* ====================================== */
 
 const inr=n=>"₹"+Math.round(n).toLocaleString("en-IN");
@@ -147,7 +148,7 @@ function renderPrem(){
  pGrid.innerHTML=list.length?list.map(x=>{const id="p"+x.i,num=String(x.i+1).padStart(2,"0");
   const msg=encodeURIComponent(`Hello, I am interested in the ${x.n} (${pDesc(x)}) from your Premium Edit. Please share details.`);
   return `<article class="pc"><div class="pimg${x.parts||x.p!=="ag"?"":" ag"}">${x.tag?`<span class="pbadge">${x.tag}</span>`:""}<button class="heart" type="button" data-w="${id}" aria-pressed="${wish.has(id)}" aria-label="Save ${x.n} to wishlist"><svg viewBox="0 0 24 24"><path d="M12 20 C4 14 3 10 5 7 C7 4 11 5 12 8 C13 5 17 4 19 7 C21 10 20 14 12 20 Z"/></svg></button>
-  <img src="images/premium/premium${num}.jpg" alt="${x.n}" loading="lazy" onerror="this.parentNode.classList.add('noimg')"><div class="ph"><div>${PH}Photo coming soon</div></div></div>
+  <img src="images/premium/premium${num}.jpg?v=${IMG_V}" alt="${x.n}" loading="lazy" onerror="this.parentNode.classList.add('noimg')"><div class="ph"><div>${PH}Photo coming soon</div></div></div>
   <div class="pb"><h3>${x.n}</h3><div class="ptags"><span>${x.f}</span><span class="mt mt-${pMetal(x).length}">${pMetal(x)}</span>${x.o.map(o=>`<span>${o}</span>`).join("")}</div><div class="pmeta">${pDesc(x)}</div>
   <div class="pprice" data-pv="${x.i}">${inr(pVal(x))}<small>metal value at live rate</small></div>
   <a class="btn ghost" href="https://wa.me/${WA}?text=${msg}">Enquire</a></div></article>`;}).join(""):`<div class="pempty">No designs here yet. Tell us what you are looking for on <a href="https://wa.me/${WA}">WhatsApp</a>.</div>`;}
