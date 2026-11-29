@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Refresh data/rates.json with today's Hyderabad gold and silver rate.
+
+Run every morning (the GitHub Actions workflow does this at 9:30 am IST):
+
+    python scripts/update_rates.py
+
+What it does
+1. Reads today's Hyderabad board rate (Rs per gram) for 24K, 22K, 18K gold and silver
+   from goodreturns.in.
+2. Reads the world spot price of gold and silver in INR from gold-api.com at the same
+   moment. The website moves the Hyderabad rate up or down by the same percentage as
+   this spot price every 2 minutes during the day.
+3. Writes both into data/rates.json. If anything looks wrong, the file is left unchanged.
+
+Set rates by hand instead (e.g. your own counter rate):
+
+    python scripts/update_rates.py --g24 12786 --g22 11720 --g18 9589 --silver 170
+
+Only the Python standard library is used, so no `pip install` is needed.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import re
+import sys
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+RATES_FILE = ROOT / "data" / "rates.json"
+
+GOLD_PAGE = "https://www.goodreturns.in/gold-rates/hyderabad.html"
+SILVER_PAGE = "https://www.goodreturns.in/silver-rates/hyderabad.html"
+SPOT_URL = "https://api.gold-api.com/price/{symbol}/INR"
+
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (compatible; AnilCharyJewellersRateBot/1.0)",
+    "Accept-Language": "en-IN,en;q=0.9",
+}
+IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
+
+
+def fetch(url: str) -> str:
+    req = urllib.request.Request(url, headers=HEADERS)
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        return resp.read().decode("utf-8", errors="replace")
+
+
+def rupees(text: str) -> float:
+    return float(text.replace(",", ""))
+
+
+def parse_gold(html: str) -> dict[str, float]:
+    """Find '₹12,786 per gram for 24 karat … ₹11,720 per gram for 22 karat … ₹9,589 per gram for 18 karat'."""
+    text = re.sub(r"<[^>]+>", " ", html)
+    text = re.sub(r"\s+", " ", text)
+    rates = {}
+    for karat, key in (("24", "g24"), ("22", "g22"), ("18", "g18")):
+        m = re.search(r"(?:₹|Rs\.?|&#8377;)\s*([\d,]+(?:\.\d+)?)\s*per gram for " + karat + r" karat", text, re.I)
+        if not m:
+            raise ValueError(f"{karat}K gold rate not found on the page")
+        rates[key] = rupees(m.group(1))
+    return rates
+
+
+def parse_silver(html: str) -> float:
+    """Find 'The price of silver in Hyderabad today is ₹170 per gram'."""
+    text = re.sub(r"<[^>]+>", " ", html)
+    text = re.sub(r"\s+", " ", text)
+    m = re.search(r"silver in Hyderabad today is\s*(?:₹|Rs\.?|&#8377;)\s*([\d,]+(?:\.\d+)?)\s*per gram", text, re.I)
+    if not m:
+        raise ValueError("silver rate not found on the page")
+    return rupees(m.group(1))
+
+
+def spot_price(symbol: str) -> float:
+    data = json.loads(fetch(SPOT_URL.format(symbol=symbol)))
+    price = float(data["price"])
+    if price <= 0:
+        raise ValueError(f"bad spot price for {symbol}: {price}")
+    return price
+
+
+def sanity_check(new: dict, old: dict | None) -> None:
+    """Refuse obviously broken numbers (wrong page, typo, units)."""
+    h = new["hyderabad"]
+    if not (h["g24"] > h["g22"] > h["g18"] > 0):
+        raise ValueError(f"karat rates out of order: {h}")
+    if not (0.88 < h["g22"] / h["g24"] < 0.95):
+        raise ValueError(f"22K/24K ratio looks wrong: {h}")
+    if not (10 < h["ag"] < 1000):
+        raise ValueError(f"silver per gram looks wrong: {h['ag']}")
+    if old:
+        prev = old["hyderabad"]["g24"]
+        change = abs(h["g24"] - prev) / prev
+        if change > 0.15:
+            raise ValueError(f"24K moved {change:.0%} since last update ({prev} -> {h['g24']}); check manually")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--g24", type=float, help="24K Rs per gram (manual)")
+    ap.add_argument("--g22", type=float, help="22K Rs per gram (manual)")
+    ap.add_argument("--g18", type=float, help="18K Rs per gram (manual)")
+    ap.add_argument("--silver", type=float, help="Silver Rs per gram (manual)")
+    ap.add_argument("--dry-run", action="store_true", help="print the result without saving")
+    args = ap.parse_args()
+
+    old = json.loads(RATES_FILE.read_text()) if RATES_FILE.exists() else None
+    manual = [args.g24, args.g22, args.g18, args.silver]
+
+    try:
+        if all(v is not None for v in manual):
+            gold = {"g24": args.g24, "g22": args.g22, "g18": args.g18}
+            silver = args.silver
+            source = "manual entry + gold-api.com spot"
+        elif any(v is not None for v in manual):
+            print("Give all four: --g24 --g22 --g18 --silver", file=sys.stderr)
+            return 2
+        else:
+            gold = parse_gold(fetch(GOLD_PAGE))
+            silver = parse_silver(fetch(SILVER_PAGE))
+            source = "goodreturns.in (Hyderabad) + gold-api.com spot"
+
+        new = {
+            "date": dt.datetime.now(IST).date().isoformat(),
+            "updated_at": dt.datetime.now(IST).isoformat(timespec="minutes"),
+            "source": source,
+            "hyderabad": {k: round(v, 2) for k, v in {**gold, "ag": silver}.items()},
+            "base_spot_inr_per_oz": {"au": round(spot_price("XAU"), 3), "ag": round(spot_price("XAG"), 3)},
+        }
+        sanity_check(new, old)
+    except Exception as exc:  # leave the old file in place on any problem
+        print(f"Rates NOT updated: {exc}", file=sys.stderr)
+        return 1
+
+    out = json.dumps(new, indent=2) + "\n"
+    if args.dry_run:
+        print(out)
+        return 0
+    RATES_FILE.parent.mkdir(parents=True, exist_ok=True)
+    RATES_FILE.write_text(out)
+    h = new["hyderabad"]
+    print(f"Updated {new['date']}: 24K ₹{h['g24']:,} · 22K ₹{h['g22']:,} · 18K ₹{h['g18']:,} · Silver ₹{h['ag']:,} per gram")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

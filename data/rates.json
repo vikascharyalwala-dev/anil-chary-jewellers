@@ -1,0 +1,14 @@
+{
+  "date": "2026-11-28",
+  "source": "goodreturns.in (Hyderabad) + gold-api.com spot",
+  "hyderabad": {
+    "g24": 12786,
+    "g22": 11720,
+    "g18": 9589,
+    "ag": 170
+  },
+  "base_spot_inr_per_oz": {
+    "au": 339362.765,
+    "ag": 4019.357
+  }
+}
