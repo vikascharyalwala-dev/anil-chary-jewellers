@@ -21,7 +21,7 @@ Plain static site — no build step and no npm packages.
 
 ## How the gold rate works
 
-1. **Every 2 minutes** `js/main.js` reads the **dP Gold (dpgold.com) bullion feed**:
+1. **Every minute** `js/main.js` reads the **dP Gold (dpgold.com) bullion feed**:
    24K = "GOLD IMP 999" (Rs per gram), silver = "SILVER 1 KG Bar" (Rs per kg ÷ 1000).
    22K and 18K are worked out by purity (`PURITY` in `js/main.js`: 91.6% and 75%).
    Each rate box also shows dP Gold's day low – high.

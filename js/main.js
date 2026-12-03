@@ -8,7 +8,7 @@
    The values below are only a fallback if that file can't be loaded. */
 let HYD={date:"2026-11-28",g24:12786,g22:11720,g18:9589,ag:170};
 let BASE_SPOT={au:339362.765,ag:4019.357};   /* gold-api.com INR per troy ounce when HYD rate was taken */
-/* LIVE RATE: every 2 minutes the site reads the dP Gold (dpgold.com) bullion feed:
+/* LIVE RATE: every minute the site reads the dP Gold (dpgold.com) bullion feed:
    24K = "GOLD IMP 999" (Rs per gram), silver = "SILVER 1 KG Bar" (Rs per kg / 1000).
    22K and 18K are worked out from 24K by purity (PURITY below).
    If dP Gold can't be reached, it falls back to HYD moved by the world spot price (gold-api.com). */
@@ -16,7 +16,7 @@ const DP_URL="https://statewisebcast.dpgold.in:7768/VOTSBroadcastStreaming/Servi
 const PURITY={g22:0.916,g18:0.75};
 const LIVE_URL={au:"https://api.gold-api.com/price/XAU/INR",ag:"https://api.gold-api.com/price/XAG/INR"};
 const RATES_URL="data/rates.json";
-const REFRESH_MS=120000;  /* 2 minutes */
+const REFRESH_MS=60000;  /* 1 minute */
 const WA="919393180059";
 const IMG_V="20261130";  /* change this after replacing photos so browsers load the new ones */
 /* ====================================== */
@@ -200,7 +200,7 @@ function renderRates(){
  updatePrices();calc();}
 function setStatus(){
  if(live){dotEl.className="dot on";const s=Math.max(0,Math.round((nextAt-Date.now())/1000));statusEl.textContent=`${src==="dp"?"Live dP Gold bullion rate":"Live Hyderabad rate"} · updated ${lastAt.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})} · next refresh in ${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`;}
- else{dotEl.className="dot";statusEl.textContent=`Hyderabad rate as on ${new Date(HYD.date+"T00:00:00").toLocaleDateString("en-IN",{day:"numeric",month:"long",year:"numeric"})} · live feed retrying every 2 min`;}}
+ else{dotEl.className="dot";statusEl.textContent=`Hyderabad rate as on ${new Date(HYD.date+"T00:00:00").toLocaleDateString("en-IN",{day:"numeric",month:"long",year:"numeric"})} · live feed retrying every minute`;}}
 async function getJSON(u){const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),10000);try{const r=await fetch(u,{signal:ctl.signal,cache:"no-store"});if(!r.ok)throw 0;return await r.json();}finally{clearTimeout(t);}}
 async function getDP(){
  const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),10000);
@@ -245,7 +245,7 @@ async function loadDailyRates(){
  }catch(e){}}
 loadDailyRates().then(refresh);
 setInterval(refresh,REFRESH_MS);setInterval(setStatus,1000);
-document.getElementById("fine").textContent="© A. Anil Chary Jewellers, Hyderabad. Live rates are the dP Gold (dpgold.com) bullion rate for 24K (999) gold and 1 kg silver bar, refreshed every 2 minutes; 22K and 18K are worked out by purity. The shop's final rate may differ slightly. Prices shown are metal value only; making charges and GST extra.";
+document.getElementById("fine").textContent="© A. Anil Chary Jewellers, Hyderabad. Live rates are the dP Gold (dpgold.com) bullion rate for 24K (999) gold and 1 kg silver bar, refreshed every minute; 22K and 18K are worked out by purity. The shop's final rate may differ slightly. Prices shown are metal value only; making charges and GST extra.";
 document.getElementById("waOld").href=`https://wa.me/${WA}?text=${encodeURIComponent("Hello, I want to sell / exchange my old gold. Please tell me today's rate.")}`;
 
 /* ---------- calculator ---------- */
