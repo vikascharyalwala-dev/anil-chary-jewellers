@@ -8,7 +8,12 @@
    The values below are only a fallback if that file can't be loaded. */
 let HYD={date:"2026-11-28",g24:12786,g22:11720,g18:9589,ag:170};
 let BASE_SPOT={au:339362.765,ag:4019.357};   /* gold-api.com INR per troy ounce when HYD rate was taken */
-/* Every 2 minutes the site reads the live world price and moves the Hyderabad rate by the same %. */
+/* LIVE RATE: every 2 minutes the site reads the dP Gold (dpgold.com) bullion feed:
+   24K = "GOLD IMP 999" (Rs per gram), silver = "SILVER 1 KG Bar" (Rs per kg / 1000).
+   22K and 18K are worked out from 24K by purity (PURITY below).
+   If dP Gold can't be reached, it falls back to HYD moved by the world spot price (gold-api.com). */
+const DP_URL="https://statewisebcast.dpgold.in:7768/VOTSBroadcastStreaming/Services/xml/GetLiveRateByTemplateID/dpgold";
+const PURITY={g22:0.916,g18:0.75};
 const LIVE_URL={au:"https://api.gold-api.com/price/XAU/INR",ag:"https://api.gold-api.com/price/XAG/INR"};
 const RATES_URL="data/rates.json";
 const REFRESH_MS=120000;  /* 2 minutes */
@@ -186,17 +191,40 @@ renderLooks();
 const tilesEl=document.getElementById("tiles"),statusEl=document.getElementById("status"),dotEl=document.getElementById("dot");
 const TILE=[["g24","24K","999",10,"10 g"],["g22","22K","916",10,"10 g"],["g18","18K","750",10,"10 g"],["ag","Silver","999",1000,"1 kg"]];
 function renderRates(){
- tilesEl.innerHTML=TILE.map(([k,n,s,m,u])=>{let ch="";const d=Math.round(R[k]-HYD[k]);if(d)ch=`<span class="${d<0?"dn":"up"}">${d<0?"▼":"▲"} ${inr(Math.abs(d))} today</span>`;
+ tilesEl.innerHTML=TILE.map(([k,n,s,m,u])=>{let ch="";
+  if(src==="dp"&&RANGE){const f=k==="ag"?1:k==="g24"?1:PURITY[k],rg=RANGE[k==="ag"?"ag":"g24"];if(rg[0]>0&&rg[1]>0)ch=`<span title="Today's low – high">Day ${inr(rg[0]*f)} – ${inr(rg[1]*f)}</span>`;}
+  else{const d=Math.round(R[k]-HYD[k]);if(d)ch=`<span class="${d<0?"dn":"up"}">${d<0?"▼":"▲"} ${inr(Math.abs(d))} today</span>`;}
   return `<div class="tile"><div class="k">${n}<small>${s}</small></div><div class="v" id="v-${k}">${inr(R[k])}<small> /g</small></div><div class="m"><span>${u}: ${inr(R[k]*m)}</span>${ch}</div></div>`;}).join("");
  const t=`22K <b>${inr(R.g22)}/g</b> · 24K <b>${inr(R.g24)}/g</b> · 18K <b>${inr(R.g18)}/g</b> · Silver <b>${inr(R.ag)}/g</b> · Old gold purchased · Call <b>93931 80059</b>`;
  document.getElementById("tick").innerHTML=`<span>${live?"LIVE":"Today"} · ${t}</span><span>${live?"LIVE":"Today"} · ${t}</span>`;
  updatePrices();calc();}
 function setStatus(){
- if(live){dotEl.className="dot on";const s=Math.max(0,Math.round((nextAt-Date.now())/1000));statusEl.textContent=`Live Hyderabad rate · updated ${lastAt.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})} · next refresh in ${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`;}
+ if(live){dotEl.className="dot on";const s=Math.max(0,Math.round((nextAt-Date.now())/1000));statusEl.textContent=`${src==="dp"?"Live dP Gold bullion rate":"Live Hyderabad rate"} · updated ${lastAt.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})} · next refresh in ${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`;}
  else{dotEl.className="dot";statusEl.textContent=`Hyderabad rate as on ${new Date(HYD.date+"T00:00:00").toLocaleDateString("en-IN",{day:"numeric",month:"long",year:"numeric"})} · live feed retrying every 2 min`;}}
 async function getJSON(u){const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),10000);try{const r=await fetch(u,{signal:ctl.signal,cache:"no-store"});if(!r.ok)throw 0;return await r.json();}finally{clearTimeout(t);}}
+async function getDP(){
+ const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),10000);
+ try{const r=await fetch(DP_URL+"?_="+Date.now(),{signal:ctl.signal,cache:"no-store"});if(!r.ok)throw 0;
+  const rows=(await r.text()).split(/\r?\n/).map(l=>l.split("\t").map(c=>c.trim()));
+  const row=re=>rows.find(c=>c[2]&&re.test(c[2]));
+  const g=row(/GOLD\s*IMP\s*999/i),s=row(/SILVER\s*1\s*KG/i)||row(/SILVER\s*30\s*KG/i);
+  if(!g||!s)throw 0;
+  const n=v=>parseFloat(String(v).replace(/,/g,""));
+  const g24=n(g[4])||n(g[3]),agKg=n(s[4])||n(s[3]);
+  if(!(g24>4000&&g24<60000&&agKg>40000&&agKg<600000))throw 0;
+  return{g24,ag:agKg/1000,range:{g24:[n(g[6]),n(g[5])],ag:[n(s[6])/1000,n(s[5])/1000]}};
+ }finally{clearTimeout(t);}}
+let src="",RANGE=null;
 async function refresh(){
  nextAt=Date.now()+REFRESH_MS;
+ try{
+  const d=await getDP();
+  prev={...R};
+  Object.assign(R,{g24:d.g24,g22:d.g24*PURITY.g22,g18:d.g24*PURITY.g18,ag:d.ag});
+  RANGE=d.range;src="dp";live=true;lastAt=new Date();renderRates();
+  tilesEl.querySelectorAll(".v").forEach(v=>{v.classList.add("flash");setTimeout(()=>v.classList.remove("flash"),900);});
+  setStatus();return;
+ }catch(e){}
  try{
   const [au,ag]=await Promise.all([getJSON(LIVE_URL.au),getJSON(LIVE_URL.ag)]);
   const gp=Number(au.price),sp=Number(ag.price);
@@ -205,7 +233,7 @@ async function refresh(){
   if(fa<.8||fa>1.25||fs<.75||fs>1.35)throw 0;
   prev={...R};
   Object.assign(R,{g24:HYD.g24*fa,g22:HYD.g22*fa,g18:HYD.g18*fa,ag:HYD.ag*fs});
-  live=true;lastAt=new Date();renderRates();
+  src="spot";RANGE=null;live=true;lastAt=new Date();renderRates();
   tilesEl.querySelectorAll(".v").forEach(v=>{v.classList.add("flash");setTimeout(()=>v.classList.remove("flash"),900);});
  }catch(e){if(!live)renderRates();}
  setStatus();}
@@ -217,7 +245,7 @@ async function loadDailyRates(){
  }catch(e){}}
 loadDailyRates().then(refresh);
 setInterval(refresh,REFRESH_MS);setInterval(setStatus,1000);
-document.getElementById("fine").textContent="© A. Anil Chary Jewellers, Hyderabad. Rates are based on the published Hyderabad gold and silver rate, moved live every 2 minutes with the world market price (gold-api.com); the shop's final rate may differ slightly. Prices shown are metal value only; making charges and GST extra.";
+document.getElementById("fine").textContent="© A. Anil Chary Jewellers, Hyderabad. Live rates are the dP Gold (dpgold.com) bullion rate for 24K (999) gold and 1 kg silver bar, refreshed every 2 minutes; 22K and 18K are worked out by purity. The shop's final rate may differ slightly. Prices shown are metal value only; making charges and GST extra.";
 document.getElementById("waOld").href=`https://wa.me/${WA}?text=${encodeURIComponent("Hello, I want to sell / exchange my old gold. Please tell me today's rate.")}`;
 
 /* ---------- calculator ---------- */

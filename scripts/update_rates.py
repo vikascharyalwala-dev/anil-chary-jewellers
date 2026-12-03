@@ -6,8 +6,9 @@ Run every morning (the GitHub Actions workflow does this at 9:30 am IST):
     python scripts/update_rates.py
 
 What it does
-1. Reads today's Hyderabad board rate (Rs per gram) for 24K, 22K, 18K gold and silver
-   from goodreturns.in.
+1. Reads the dP Gold (dpgold.com) bullion feed: 24K = "GOLD IMP 999" (Rs per gram) and
+   silver = "SILVER 1 KG Bar" (Rs per kg). 22K and 18K are worked out by purity (91.6%, 75%).
+   If dP Gold can't be reached, it reads the Hyderabad rate from goodreturns.in instead.
 2. Reads the world spot price of gold and silver in INR from gold-api.com at the same
    moment. The website moves the Hyderabad rate up or down by the same percentage as
    this spot price every 2 minutes during the day.
@@ -32,6 +33,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 RATES_FILE = ROOT / "data" / "rates.json"
 
+DP_FEED = "https://statewisebcast.dpgold.in:7768/VOTSBroadcastStreaming/Services/xml/GetLiveRateByTemplateID/dpgold"
+PURITY = {"g22": 0.916, "g18": 0.75}
 GOLD_PAGE = "https://www.goodreturns.in/gold-rates/hyderabad.html"
 SILVER_PAGE = "https://www.goodreturns.in/silver-rates/hyderabad.html"
 SPOT_URL = "https://api.gold-api.com/price/{symbol}/INR"
@@ -51,6 +54,21 @@ def fetch(url: str) -> str:
 
 def rupees(text: str) -> float:
     return float(text.replace(",", ""))
+
+
+def parse_dpgold(text: str) -> tuple[dict[str, float], float]:
+    """Parse the dP Gold tab-separated feed. Columns: _, id, name, bid, ask, high, low, unit."""
+    rows = [[c.strip() for c in line.split("\t")] for line in text.splitlines()]
+    def find(pattern):
+        return next((r for r in rows if len(r) > 4 and re.search(pattern, r[2], re.I)), None)
+    gold = find(r"GOLD\s*IMP\s*999")
+    silver = find(r"SILVER\s*1\s*KG") or find(r"SILVER\s*30\s*KG")
+    if not gold or not silver:
+        raise ValueError("gold or silver row not found in dP Gold feed")
+    g24 = rupees(gold[4] or gold[3])
+    ag_kg = rupees(silver[4] or silver[3])
+    return ({"g24": g24, "g22": round(g24 * PURITY["g22"], 2), "g18": round(g24 * PURITY["g18"], 2)},
+            round(ag_kg / 1000, 2))
 
 
 def parse_gold(html: str) -> dict[str, float]:
@@ -89,7 +107,7 @@ def sanity_check(new: dict, old: dict | None) -> None:
     h = new["hyderabad"]
     if not (h["g24"] > h["g22"] > h["g18"] > 0):
         raise ValueError(f"karat rates out of order: {h}")
-    if not (0.88 < h["g22"] / h["g24"] < 0.95):
+    if not (0.88 < h["g22"] / h["g24"] < 0.95):  # 22K is 91.6% of 24K
         raise ValueError(f"22K/24K ratio looks wrong: {h}")
     if not (10 < h["ag"] < 1000):
         raise ValueError(f"silver per gram looks wrong: {h['ag']}")
@@ -121,9 +139,14 @@ def main() -> int:
             print("Give all four: --g24 --g22 --g18 --silver", file=sys.stderr)
             return 2
         else:
-            gold = parse_gold(fetch(GOLD_PAGE))
-            silver = parse_silver(fetch(SILVER_PAGE))
-            source = "goodreturns.in (Hyderabad) + gold-api.com spot"
+            try:
+                gold, silver = parse_dpgold(fetch(DP_FEED))
+                source = "dpgold.com bullion feed + gold-api.com spot"
+            except Exception as dp_err:
+                print(f"dP Gold feed failed ({dp_err}); trying goodreturns.in", file=sys.stderr)
+                gold = parse_gold(fetch(GOLD_PAGE))
+                silver = parse_silver(fetch(SILVER_PAGE))
+                source = "goodreturns.in (Hyderabad) + gold-api.com spot"
 
         new = {
             "date": dt.datetime.now(IST).date().isoformat(),

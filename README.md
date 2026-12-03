@@ -21,11 +21,13 @@ Plain static site — no build step and no npm packages.
 
 ## How the gold rate works
 
-1. **Every morning (9:30 am IST)** GitHub Actions runs `scripts/update_rates.py`. It reads today's
-   Hyderabad rate for 24K / 22K / 18K gold and silver from goodreturns.in plus the world spot price
-   from gold-api.com, and saves both in `data/rates.json`. The commit makes Vercel redeploy.
-2. **Every 2 minutes** `js/main.js` reads the live spot price from gold-api.com and moves the
-   Hyderabad rate up or down by the same percentage.
+1. **Every 2 minutes** `js/main.js` reads the **dP Gold (dpgold.com) bullion feed**:
+   24K = "GOLD IMP 999" (Rs per gram), silver = "SILVER 1 KG Bar" (Rs per kg ÷ 1000).
+   22K and 18K are worked out by purity (`PURITY` in `js/main.js`: 91.6% and 75%).
+   Each rate box also shows dP Gold's day low – high.
+2. **Backup:** if dP Gold can't be reached, the site uses `data/rates.json` moved by the world
+   spot price from gold-api.com. GitHub Actions refreshes that file every morning at 9:30 am IST
+   with `scripts/update_rates.py` (dP Gold first, goodreturns.in as a second choice).
 
 If the morning fetch fails, the script leaves the old rate in place (check the **Actions** tab).
 

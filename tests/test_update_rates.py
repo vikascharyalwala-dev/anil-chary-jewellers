@@ -17,7 +17,24 @@ def payload(g24, g22, g18, ag):
     return {"hyderabad": {"g24": g24, "g22": g22, "g18": g18, "ag": ag}}
 
 
+DP_FEED = ("\t235\tGOLD SPOT\t3752.40\t3752.42\t3778.22\t3638.42\t19 April\r\n"
+           "\t241\tGOLD IMP 999 01-03 DEC\t13317.4\t13317.4\t13361.7\t12879.2\t/ 10 Gm\r\n"
+           "\t244\tSILVER 30 KG PAN India\t164617\t164617\t165524\t158127\tPer KG\r\n"
+           "\t289\tSILVER 1 KG Bar\t166598\t166598\t167524\t160127\t1 KG")
+
+
 class ParseTests(unittest.TestCase):
+    def test_dpgold(self):
+        gold, silver = ur.parse_dpgold(DP_FEED)
+        self.assertEqual(gold["g24"], 13317.4)
+        self.assertAlmostEqual(gold["g22"], 12198.74, places=2)
+        self.assertAlmostEqual(gold["g18"], 9988.05, places=2)
+        self.assertEqual(silver, 166.6)
+
+    def test_dpgold_missing_row_raises(self):
+        with self.assertRaises(ValueError):
+            ur.parse_dpgold("\t235\tGOLD SPOT\t3752\t3752\t3778\t3638\t19 April")
+
     def test_gold(self):
         self.assertEqual(ur.parse_gold(GOLD_HTML), {"g24": 12786, "g22": 11720, "g18": 9589})
 
