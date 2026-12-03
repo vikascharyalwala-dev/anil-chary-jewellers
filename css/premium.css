@@ -157,3 +157,6 @@ body.scrolled header{box-shadow:0 10px 28px -16px rgba(20,2,6,.9)}
 .result .big{font-weight:800}
 .qvb tr.tot td{font-weight:800;font-size:22px}
 .tile .m{font-variant-numeric:tabular-nums}
+.tile{container-type:inline-size}
+.tile .v{font-size:clamp(17px,12.5cqi,30px)}
+.tile .v small{font-size:max(11px,.45em)}
