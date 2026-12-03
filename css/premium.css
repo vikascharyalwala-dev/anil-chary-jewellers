@@ -147,3 +147,13 @@ body.scrolled header{box-shadow:0 10px 28px -16px rgba(20,2,6,.9)}
 .tile .v{transition:color 1.2s}
 .tk{font-weight:700}.tk.up{color:#86efac}.tk.dn{color:#fca5a5}
 .tile .v{font-size:clamp(24px,2.5vw,32px);font-variant-numeric:tabular-nums}
+
+/* ---------- numbers: clean lining, fixed-width digits (no jumping while they tick) ---------- */
+.tile .v,.card .price,.pprice,.result .big,.qvb tr.tot td,.qvb td:last-child,.tk{
+ font-family:Manrope,"Segoe UI",system-ui,sans-serif;font-variant-numeric:lining-nums tabular-nums;font-feature-settings:"lnum" 1,"tnum" 1;letter-spacing:-.01em}
+.tile .v{font-weight:800;font-size:clamp(22px,2.2vw,30px);line-height:1.15}
+.tile .v small{font-family:Mukta,sans-serif;font-weight:400;letter-spacing:0}
+.card .price,.pprice{font-weight:800;font-size:20px}
+.result .big{font-weight:800}
+.qvb tr.tot td{font-weight:800;font-size:22px}
+.tile .m{font-variant-numeric:tabular-nums}
