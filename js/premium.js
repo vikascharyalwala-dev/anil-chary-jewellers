@@ -52,7 +52,8 @@ if (!reduce && "IntersectionObserver" in window) {
 const tiles = $("#tiles");
 if (tiles && !reduce) {
   const last = {};
-  const num = el => +(el.firstChild ? el.firstChild.textContent : el.textContent).replace(/[^\d]/g, "");
+  const num = el => parseFloat((el.firstChild ? el.firstChild.textContent : el.textContent).replace(/[^\d.]/g, ""));
+  const inr2 = n => "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const animate = () => {
     $$(".v", tiles).forEach(v => {
       const to = num(v), from = last[v.id];
@@ -60,7 +61,7 @@ if (tiles && !reduce) {
       if (!from || from === to || !v.firstChild) return;
       const t0 = performance.now(), node = v.firstChild;
       const step = t => { const k = Math.min(1, (t - t0) / 900), e = 1 - Math.pow(1 - k, 3);
-        node.textContent = inr(from + (to - from) * e); if (k < 1) requestAnimationFrame(step); };
+        node.textContent = inr2(from + (to - from) * e); if (k < 1) requestAnimationFrame(step); };
       requestAnimationFrame(step);
     });
   };

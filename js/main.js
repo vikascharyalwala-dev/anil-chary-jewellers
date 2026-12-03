@@ -23,6 +23,7 @@ const IMG_V="20261130";  /* change this after replacing photos so browsers load 
 /* ====================================== */
 
 const inr=n=>"₹"+Math.round(n).toLocaleString("en-IN");
+const inr2=n=>"₹"+(+n).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
 const R={...HYD};let prev=null,live=false,lastAt=null,nextAt=Date.now()+REFRESH_MS;
 
 /* ---------- data ---------- */
@@ -195,12 +196,12 @@ function renderRates(){
  tilesEl.innerHTML=TILE.map(([k,n,s,m,u])=>{let ch="";
   if(src==="dp"&&RANGE){const f=k==="ag"?1:k==="g24"?1:PURITY[k],rg=RANGE[k==="ag"?"ag":"g24"];if(rg[0]>0&&rg[1]>0)ch=`<span title="Today's low – high">Day ${inr(rg[0]*f)} – ${inr(rg[1]*f)}</span>`;}
   else{const d=Math.round(R[k]-HYD[k]);if(d)ch=`<span class="${d<0?"dn":"up"}">${d<0?"▼":"▲"} ${inr(Math.abs(d))} today</span>`;}
-  return `<div class="tile"><div class="k">${n}<small>${s}</small></div><div class="v" id="v-${k}">${inr(R[k])}<small> /g</small></div><div class="m"><span>${u}: ${inr(R[k]*m)}</span>${ch}</div></div>`;}).join("");
+  return `<div class="tile"><div class="k">${n}<small>${s}</small></div><div class="v" id="v-${k}">${inr2(R[k])}<small> /g</small></div><div class="m"><span>${u}: ${inr(R[k]*m)}</span>${ch}</div></div>`;}).join("");
  const t=`22K <b>${inr(R.g22)}/g</b> · 24K <b>${inr(R.g24)}/g</b> · 18K <b>${inr(R.g18)}/g</b> · Silver <b>${inr(R.ag)}/g</b> · Old gold purchased · Call <b>93931 80059</b>`;
  document.getElementById("tick").innerHTML=`<span>${live?"LIVE":"Today"} · ${t}</span><span>${live?"LIVE":"Today"} · ${t}</span>`;
  updatePrices();calc();}
 function setStatus(){
- if(live){dotEl.className="dot on";statusEl.textContent=`${src==="dp"?"Live dP Gold bullion rate":"Live Hyderabad rate"} · updated ${lastAt.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",second:"2-digit"})} · refreshes every 5 seconds`;}
+ if(live){dotEl.className="dot on";statusEl.innerHTML=`<b class="livetag">LIVE</b> ${src==="dp"?"dP Gold bullion rate":"Hyderabad market rate"}`;}
  else{dotEl.className="dot";statusEl.textContent=`Hyderabad rate as on ${new Date(HYD.date+"T00:00:00").toLocaleDateString("en-IN",{day:"numeric",month:"long",year:"numeric"})} · reconnecting to live feed`;}}
 async function getJSON(u){const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),10000);try{const r=await fetch(u,{signal:ctl.signal,cache:"no-store"});if(!r.ok)throw 0;return await r.json();}finally{clearTimeout(t);}}
 async function getDP(){
@@ -217,16 +218,24 @@ async function getDP(){
  }finally{clearTimeout(t);}}
 let src="",RANGE=null;
 let lastFallback=0;
+/* flash each rate box green/red and show the change since the last tick */
+function markTicks(old){
+ tilesEl.querySelectorAll(".tile").forEach((t,i)=>{
+  const k=TILE[i][0],d=R[k]-old[k];if(Math.abs(d)<0.005)return;
+  t.classList.add(d>0?"tick-up":"tick-dn");
+  const m=t.querySelector(".m");if(m){const sp=document.createElement("span");sp.className="tk "+(d>0?"up":"dn");sp.textContent=(d>0?"▲ ":"▼ ")+inr2(Math.abs(d));m.appendChild(sp);}
+  setTimeout(()=>t.classList.remove("tick-up","tick-dn"),1400);
+ });}
 async function refresh(){
  nextAt=Date.now()+REFRESH_MS;
  try{
   const d=await getDP();
   const next={g24:d.g24,g22:d.g24*PURITY.g22,g18:d.g24*PURITY.g18,ag:d.ag};
-  const changed=src!=="dp"||["g24","ag"].some(k=>Math.round(next[k])!==Math.round(R[k]))||JSON.stringify(d.range)!==JSON.stringify(RANGE);
+  const changed=src!=="dp"||next.g24!==R.g24||next.ag!==R.ag||JSON.stringify(d.range)!==JSON.stringify(RANGE);
   lastAt=new Date();
   if(changed){
-   prev={...R};Object.assign(R,next);RANGE=d.range;src="dp";live=true;renderRates();
-   tilesEl.querySelectorAll(".v").forEach(v=>{v.classList.add("flash");setTimeout(()=>v.classList.remove("flash"),900);});
+   const wasDP=src==="dp";prev={...R};Object.assign(R,next);RANGE=d.range;src="dp";live=true;renderRates();
+   if(wasDP)markTicks(prev);
   }
   setStatus();return;
  }catch(e){}
