@@ -8,7 +8,7 @@
    The values below are only a fallback if that file can't be loaded. */
 let HYD={date:"2026-11-28",g24:12786,g22:11720,g18:9589,ag:170};
 let BASE_SPOT={au:339362.765,ag:4019.357};   /* gold-api.com INR per troy ounce when HYD rate was taken */
-/* LIVE RATE: every minute the site reads the dP Gold (dpgold.com) bullion feed:
+/* LIVE RATE: every 5 seconds (only while the page is on screen) the site reads the dP Gold (dpgold.com) bullion feed:
    24K = "GOLD IMP 999" (Rs per gram), silver = "SILVER 1 KG Bar" (Rs per kg / 1000).
    22K and 18K are worked out from 24K by purity (PURITY below).
    If dP Gold can't be reached, it falls back to HYD moved by the world spot price (gold-api.com). */
@@ -16,7 +16,8 @@ const DP_URL="https://statewisebcast.dpgold.in:7768/VOTSBroadcastStreaming/Servi
 const PURITY={g22:0.916,g18:0.75};
 const LIVE_URL={au:"https://api.gold-api.com/price/XAU/INR",ag:"https://api.gold-api.com/price/XAG/INR"};
 const RATES_URL="data/rates.json";
-const REFRESH_MS=60000;  /* 1 minute */
+const REFRESH_MS=5000;        /* dP Gold: every 5 seconds while the page is visible */
+const FALLBACK_MS=60000;      /* backup source (gold-api.com): at most once a minute */
 const WA="919393180059";
 const IMG_V="20261130";  /* change this after replacing photos so browsers load the new ones */
 /* ====================================== */
@@ -199,8 +200,8 @@ function renderRates(){
  document.getElementById("tick").innerHTML=`<span>${live?"LIVE":"Today"} · ${t}</span><span>${live?"LIVE":"Today"} · ${t}</span>`;
  updatePrices();calc();}
 function setStatus(){
- if(live){dotEl.className="dot on";const s=Math.max(0,Math.round((nextAt-Date.now())/1000));statusEl.textContent=`${src==="dp"?"Live dP Gold bullion rate":"Live Hyderabad rate"} · updated ${lastAt.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})} · next refresh in ${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`;}
- else{dotEl.className="dot";statusEl.textContent=`Hyderabad rate as on ${new Date(HYD.date+"T00:00:00").toLocaleDateString("en-IN",{day:"numeric",month:"long",year:"numeric"})} · live feed retrying every minute`;}}
+ if(live){dotEl.className="dot on";statusEl.textContent=`${src==="dp"?"Live dP Gold bullion rate":"Live Hyderabad rate"} · updated ${lastAt.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",second:"2-digit"})} · refreshes every 5 seconds`;}
+ else{dotEl.className="dot";statusEl.textContent=`Hyderabad rate as on ${new Date(HYD.date+"T00:00:00").toLocaleDateString("en-IN",{day:"numeric",month:"long",year:"numeric"})} · reconnecting to live feed`;}}
 async function getJSON(u){const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),10000);try{const r=await fetch(u,{signal:ctl.signal,cache:"no-store"});if(!r.ok)throw 0;return await r.json();}finally{clearTimeout(t);}}
 async function getDP(){
  const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),10000);
@@ -215,16 +216,22 @@ async function getDP(){
   return{g24,ag:agKg/1000,range:{g24:[n(g[6]),n(g[5])],ag:[n(s[6])/1000,n(s[5])/1000]}};
  }finally{clearTimeout(t);}}
 let src="",RANGE=null;
+let lastFallback=0;
 async function refresh(){
  nextAt=Date.now()+REFRESH_MS;
  try{
   const d=await getDP();
-  prev={...R};
-  Object.assign(R,{g24:d.g24,g22:d.g24*PURITY.g22,g18:d.g24*PURITY.g18,ag:d.ag});
-  RANGE=d.range;src="dp";live=true;lastAt=new Date();renderRates();
-  tilesEl.querySelectorAll(".v").forEach(v=>{v.classList.add("flash");setTimeout(()=>v.classList.remove("flash"),900);});
+  const next={g24:d.g24,g22:d.g24*PURITY.g22,g18:d.g24*PURITY.g18,ag:d.ag};
+  const changed=src!=="dp"||["g24","ag"].some(k=>Math.round(next[k])!==Math.round(R[k]))||JSON.stringify(d.range)!==JSON.stringify(RANGE);
+  lastAt=new Date();
+  if(changed){
+   prev={...R};Object.assign(R,next);RANGE=d.range;src="dp";live=true;renderRates();
+   tilesEl.querySelectorAll(".v").forEach(v=>{v.classList.add("flash");setTimeout(()=>v.classList.remove("flash"),900);});
+  }
   setStatus();return;
  }catch(e){}
+ if(Date.now()-lastFallback<FALLBACK_MS){setStatus();return;}
+ lastFallback=Date.now();
  try{
   const [au,ag]=await Promise.all([getJSON(LIVE_URL.au),getJSON(LIVE_URL.ag)]);
   const gp=Number(au.price),sp=Number(ag.price);
@@ -243,9 +250,12 @@ async function loadDailyRates(){
   const h=j.hyderabad,b=j.base_spot_inr_per_oz;
   if(h&&h.g24>0&&h.g22>0&&h.g18>0&&h.ag>0&&b&&b.au>0&&b.ag>0){HYD={date:j.date,g24:h.g24,g22:h.g22,g18:h.g18,ag:h.ag};BASE_SPOT={au:b.au,ag:b.ag};if(!live)Object.assign(R,HYD);renderRates();setStatus();}
  }catch(e){}}
-loadDailyRates().then(refresh);
-setInterval(refresh,REFRESH_MS);setInterval(setStatus,1000);
-document.getElementById("fine").textContent="© A. Anil Chary Jewellers, Hyderabad. Live rates are the dP Gold (dpgold.com) bullion rate for 24K (999) gold and 1 kg silver bar, refreshed every minute; 22K and 18K are worked out by purity. The shop's final rate may differ slightly. Prices shown are metal value only; making charges and GST extra.";
+/* poll every 5 s while visible; pause when the tab is hidden or the phone is locked */
+let rateTimer=null;
+const loop=async()=>{clearTimeout(rateTimer);if(document.hidden)return;await refresh();rateTimer=setTimeout(loop,REFRESH_MS);};
+document.addEventListener("visibilitychange",()=>{if(document.hidden)clearTimeout(rateTimer);else loop();});
+loadDailyRates().then(loop);
+document.getElementById("fine").textContent="© A. Anil Chary Jewellers, Hyderabad. Live rates are the dP Gold (dpgold.com) bullion rate for 24K (999) gold and 1 kg silver bar, refreshed every 5 seconds; 22K and 18K are worked out by purity. The shop's final rate may differ slightly. Prices shown are metal value only; making charges and GST extra.";
 document.getElementById("waOld").href=`https://wa.me/${WA}?text=${encodeURIComponent("Hello, I want to sell / exchange my old gold. Please tell me today's rate.")}`;
 
 /* ---------- calculator ---------- */
