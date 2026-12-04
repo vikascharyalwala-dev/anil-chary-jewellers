@@ -1,7 +1,7 @@
 # A. Anil Chary Jewellers — website
 
 Live site: https://anil-chary-jewellers.vercel.app
-Gold & ornaments maker · #15-7-162, Back Side Mahesh Bank, Bhagwan Gunj, Begum Bazar, Hyderabad.
+Gold & ornaments maker · 15-7-131/2, Begum Bazar, Bhagavan Gunj, Beside Mahesh Bank, 117, Afzal Gunj, Hyderabad, Telangana 500012.
 
 ## Project structure
 
