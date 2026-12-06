@@ -1,6 +1,6 @@
 {
-  "date": "2026-12-05",
-  "updated_at": "2026-12-05T18:39+05:30",
+  "date": "2026-12-06",
+  "updated_at": "2026-12-06T18:37+05:30",
   "source": "dpgold.com bullion feed + gold-api.com spot",
   "hyderabad": {
     "g24": 13392.0,
@@ -9,7 +9,7 @@
     "ag": 166.95
   },
   "base_spot_inr_per_oz": {
-    "au": 353207.391,
-    "ag": 4314.032
+    "au": 353321.625,
+    "ag": 4315.427
   }
 }
