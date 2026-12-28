@@ -9,7 +9,7 @@
 let HYD={date:"2026-11-28",g24:12786,g22:11720,g18:9589,ag:170};
 let BASE_SPOT={au:339362.765,ag:4019.357};   /* gold-api.com INR per troy ounce when HYD rate was taken */
 /* LIVE RATE: every 5 seconds (only while the page is on screen) the site reads the dP Gold (dpgold.com) bullion feed:
-   24K = "GOLD IMP 999" (Rs per gram), silver = "SILVER 1 KG Bar" (Rs per kg / 1000).
+   24K = "GOLD IMPORTED 999" (Rs per gram), silver = "SILVER 1 KG Bar" (Rs per kg / 1000).
    22K and 18K are worked out from 24K by purity (PURITY below).
    If dP Gold can't be reached, it falls back to HYD moved by the world spot price (gold-api.com). */
 const DP_URL="https://statewisebcast.dpgold.in:7768/VOTSBroadcastStreaming/Services/xml/GetLiveRateByTemplateID/dpgold";
@@ -209,7 +209,7 @@ async function getDP(){
  try{const r=await fetch(DP_URL+"?_="+Date.now(),{signal:ctl.signal,cache:"no-store"});if(!r.ok)throw 0;
   const rows=(await r.text()).split(/\r?\n/).map(l=>l.split("\t").map(c=>c.trim()));
   const row=re=>rows.find(c=>c[2]&&re.test(c[2]));
-  const g=row(/GOLD\s*IMP\s*999/i),s=row(/SILVER\s*1\s*KG/i)||row(/SILVER\s*30\s*KG/i);
+  const g=row(/GOLD\s*IMP(?:ORTED)?\s*999/i),s=row(/SILVER\s*1\s*KG/i)||row(/SILVER\s*30\s*KG/i);
   if(!g||!s)throw 0;
   const n=v=>parseFloat(String(v).replace(/,/g,""));
   const g24=n(g[4])||n(g[3]),agKg=n(s[4])||n(s[3]);

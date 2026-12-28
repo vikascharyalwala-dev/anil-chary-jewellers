@@ -31,6 +31,14 @@ class ParseTests(unittest.TestCase):
         self.assertAlmostEqual(gold["g18"], 9988.05, places=2)
         self.assertEqual(silver, 166.6)
 
+    def test_dpgold_renamed_gold_row(self):
+        feed = ("\t242\tGOLD 995 BIS MUMBAI\t12603.1\t12703.1\t12889.1\t12699.3\t19 April\r\n"
+                "\t241\tGOLD IMPORTED 999\t12762.1\t12762.1\t12948.1\t12758.3\t/ 10 Gm\r\n"
+                "\t289\tSILVER 1 KG Bar\t153491\t153491\t157611\t153354\t1 KG")
+        gold, silver = ur.parse_dpgold(feed)
+        self.assertEqual(gold["g24"], 12762.1)
+        self.assertEqual(silver, 153.49)
+
     def test_dpgold_missing_row_raises(self):
         with self.assertRaises(ValueError):
             ur.parse_dpgold("\t235\tGOLD SPOT\t3752\t3752\t3778\t3638\t19 April")
@@ -40,6 +48,11 @@ class ParseTests(unittest.TestCase):
 
     def test_silver(self):
         self.assertEqual(ur.parse_silver(SILVER_HTML), 170)
+
+    def test_rupee_sign_as_html_entity(self):
+        for entity in ("&#x20b9;", "&#8377;"):
+            self.assertEqual(ur.parse_gold(GOLD_HTML.replace("₹", entity)), {"g24": 12786, "g22": 11720, "g18": 9589})
+            self.assertEqual(ur.parse_silver(SILVER_HTML.replace("₹", entity)), 170)
 
     def test_missing_rate_raises(self):
         with self.assertRaises(ValueError):

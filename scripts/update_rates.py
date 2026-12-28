@@ -6,7 +6,7 @@ Run every morning (the GitHub Actions workflow does this at 9:30 am IST):
     python scripts/update_rates.py
 
 What it does
-1. Reads the dP Gold (dpgold.com) bullion feed: 24K = "GOLD IMP 999" (Rs per gram) and
+1. Reads the dP Gold (dpgold.com) bullion feed: 24K = "GOLD IMPORTED 999" (Rs per gram) and
    silver = "SILVER 1 KG Bar" (Rs per kg). 22K and 18K are worked out by purity (91.6%, 75%).
    If dP Gold can't be reached, it reads the Hyderabad rate from goodreturns.in instead.
 2. Reads the world spot price of gold and silver in INR from gold-api.com at the same
@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import html as htmllib
 import json
 import re
 import sys
@@ -61,7 +62,7 @@ def parse_dpgold(text: str) -> tuple[dict[str, float], float]:
     rows = [[c.strip() for c in line.split("\t")] for line in text.splitlines()]
     def find(pattern):
         return next((r for r in rows if len(r) > 4 and re.search(pattern, r[2], re.I)), None)
-    gold = find(r"GOLD\s*IMP\s*999")
+    gold = find(r"GOLD\s*IMP(?:ORTED)?\s*999")
     silver = find(r"SILVER\s*1\s*KG") or find(r"SILVER\s*30\s*KG")
     if not gold or not silver:
         raise ValueError("gold or silver row not found in dP Gold feed")
@@ -71,13 +72,17 @@ def parse_dpgold(text: str) -> tuple[dict[str, float], float]:
             round(ag_kg / 1000, 2))
 
 
+def page_text(html: str) -> str:
+    """Visible text of a page: tags removed, entities such as &#x20b9; (₹) decoded, spaces collapsed."""
+    return re.sub(r"\s+", " ", htmllib.unescape(re.sub(r"<[^>]+>", " ", html)))
+
+
 def parse_gold(html: str) -> dict[str, float]:
     """Find '₹12,786 per gram for 24 karat … ₹11,720 per gram for 22 karat … ₹9,589 per gram for 18 karat'."""
-    text = re.sub(r"<[^>]+>", " ", html)
-    text = re.sub(r"\s+", " ", text)
+    text = page_text(html)
     rates = {}
     for karat, key in (("24", "g24"), ("22", "g22"), ("18", "g18")):
-        m = re.search(r"(?:₹|Rs\.?|&#8377;)\s*([\d,]+(?:\.\d+)?)\s*per gram for " + karat + r" karat", text, re.I)
+        m = re.search(r"(?:₹|Rs\.?)\s*([\d,]+(?:\.\d+)?)\s*per gram for " + karat + r" karat", text, re.I)
         if not m:
             raise ValueError(f"{karat}K gold rate not found on the page")
         rates[key] = rupees(m.group(1))
@@ -86,9 +91,8 @@ def parse_gold(html: str) -> dict[str, float]:
 
 def parse_silver(html: str) -> float:
     """Find 'The price of silver in Hyderabad today is ₹170 per gram'."""
-    text = re.sub(r"<[^>]+>", " ", html)
-    text = re.sub(r"\s+", " ", text)
-    m = re.search(r"silver in Hyderabad today is\s*(?:₹|Rs\.?|&#8377;)\s*([\d,]+(?:\.\d+)?)\s*per gram", text, re.I)
+    text = page_text(html)
+    m = re.search(r"silver in Hyderabad today is\s*(?:₹|Rs\.?)\s*([\d,]+(?:\.\d+)?)\s*per gram", text, re.I)
     if not m:
         raise ValueError("silver rate not found on the page")
     return rupees(m.group(1))
